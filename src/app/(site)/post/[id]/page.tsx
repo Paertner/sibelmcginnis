@@ -16,10 +16,15 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const published = getStore().posts.find(
-    (p) => p === bySlug(getStore().posts, id) && p.status === "published",
-  );
-  return { title: published?.title ?? "Post not found" };
+  const post = bySlug(getStore().posts, id);
+  const shown =
+    post?.status === "published" ||
+    (post && (await getUser())?.role === "admin");
+  return {
+    title: shown
+      ? `${post.status === "published" ? "" : "Draft preview: "}${post.title}`
+      : "Post not found",
+  };
 }
 export default async function Post({
   params,
@@ -27,12 +32,12 @@ export default async function Post({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const post = getStore().posts.find(
-    (p) => p === bySlug(getStore().posts, id) && p.status === "published",
-  );
-  if (!post) notFound();
-  const user = await getUser(),
-    allowed = canView(post.access, user?.role);
+  const post = bySlug(getStore().posts, id);
+  const user = await getUser();
+  // Drafts stay hidden from visitors; the admin can open one to check it before publishing.
+  const draft = post?.status !== "published";
+  if (!post || (draft && user?.role !== "admin")) notFound();
+  const allowed = canView(post.access, user?.role);
   // Locked bodies remain server-only. Never serialize a protected post into a client component.
   const audio = allowed && getDemoState().audio.has(`post-${post.id}`);
   // Newest first: the next item in the list is the older post.
@@ -41,7 +46,8 @@ export default async function Post({
     .toSorted((a, b) => b.date.localeCompare(a.date));
   const position = all.findIndex((p) => p.id === post.id);
   const newer = position > 0 ? all[position - 1] : undefined;
-  const older = position < all.length - 1 ? all[position + 1] : undefined;
+  const older =
+    position >= 0 && position < all.length - 1 ? all[position + 1] : undefined;
   const others = all.filter((p) => p.id !== post.id);
   const related = [
     ...others.filter((p) => p.category === post.category),
@@ -51,6 +57,12 @@ export default async function Post({
     <article className="block">
       <div className="wrap post-layout">
         <div className="post-main">
+          {draft ? (
+            <p className="draft-banner" role="status">
+              <b>Draft preview.</b> Only you can see this page. Set the status
+              to Published in the editor to show it on the blog.
+            </p>
+          ) : null}
           <Link className="muted" href="/blog">
             {siteText("post.all-posts")}
           </Link>

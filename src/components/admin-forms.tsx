@@ -292,7 +292,10 @@ export function PostEditor({
             name="status"
             label="Status"
             value={post?.status ?? "draft"}
-            options={["draft", "published"]}
+            options={[
+              ["draft", "Draft: only you can see it"],
+              ["published", "Published: live on the blog"],
+            ]}
           />
           <Select
             name="access"
